@@ -39,8 +39,6 @@ export class SoundManager {
   }
 
   private async generateSounds() {
-    if (!this.audioContext) return;
-    
     // Generate shoot sound
     this.createShootSound();
     // Generate reload sound
@@ -51,6 +49,8 @@ export class SoundManager {
     this.createKillSound();
     // Generate health pickup sound
     this.createHealthPickupSound();
+    // Generate footstep sound
+    this.createFootstepSound();
   }
 
   private createShootSound() {
@@ -179,23 +179,48 @@ export class SoundManager {
   }
 
   public async playShoot() {
-    await this.playSound('shoot', 0.3);
+    await this.playSound('shoot', 0.6); // Increased from 0.3
   }
 
   public async playReload() {
-    await this.playSound('reload', 0.2);
+    await this.playSound('reload', 0.5); // Increased from 0.2
   }
 
   public async playDamage() {
-    await this.playSound('damage', 0.4);
+    await this.playSound('damage', 0.6); // Increased from 0.4
   }
 
   public async playKill() {
-    await this.playSound('kill', 0.5);
+    await this.playSound('kill', 0.8); // Increased from 0.5
   }
 
-  public async playHealthPickup() {
-    await this.playSound('health', 0.3);
+  public async playHealthPickup(): Promise<void> {
+    await this.playSound('health', 0.5);
+  }
+
+  public async playFootstep(): Promise<void> {
+    await this.playSound('footstep', 0.3);
+  }
+
+  private createFootstepSound() {
+    if (!this.audioContext) return;
+    
+    const sampleRate = this.audioContext.sampleRate;
+    const duration = 0.1; // Short footstep sound
+    const buffer = this.audioContext.createBuffer(1, sampleRate * duration, sampleRate);
+    const data = buffer.getChannelData(0);
+
+    // Create a footstep sound with grass/ground texture
+    for (let i = 0; i < buffer.length; i++) {
+      const t = i / sampleRate;
+      const frequency = 200 + Math.random() * 100; // Random frequency variation
+      const amplitude = Math.exp(-t * 10); // Quick decay
+      const noise = (Math.random() - 0.5) * 2; // Add some noise for texture
+      
+      data[i] = (Math.sin(2 * Math.PI * frequency * t) * 0.3 + noise * 0.1) * amplitude;
+    }
+
+    this.sounds.set('footstep', buffer);
   }
 
   public setMasterVolume(volume: number) {

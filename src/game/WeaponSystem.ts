@@ -8,11 +8,56 @@ export class WeaponSystem {
   private soundManager: SoundManager;
   private scene: THREE.Scene;
   private camera: THREE.Camera;
+  private gunModel: THREE.Group | null = null;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, soundManager: SoundManager) {
     this.scene = scene;
     this.camera = camera;
     this.soundManager = soundManager;
+    this.createGunModel();
+  }
+
+  private createGunModel() {
+    // Create a simple gun model
+    this.gunModel = new THREE.Group();
+    
+    // Gun body
+    const gunBodyGeometry = new THREE.BoxGeometry(0.1, 0.1, 0.8);
+    const gunBodyMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+    const gunBody = new THREE.Mesh(gunBodyGeometry, gunBodyMaterial);
+    this.gunModel.add(gunBody);
+    
+    // Gun barrel
+    const barrelGeometry = new THREE.CylinderGeometry(0.02, 0.02, 0.6);
+    const barrelMaterial = new THREE.MeshLambertMaterial({ color: 0x666666 });
+    const barrel = new THREE.Mesh(barrelGeometry, barrelMaterial);
+    barrel.rotation.z = Math.PI / 2;
+    barrel.position.set(0.4, 0, 0);
+    this.gunModel.add(barrel);
+    
+    // Gun handle
+    const handleGeometry = new THREE.BoxGeometry(0.05, 0.2, 0.05);
+    const handleMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+    const handle = new THREE.Mesh(handleGeometry, handleMaterial);
+    handle.position.set(0, -0.15, 0);
+    this.gunModel.add(handle);
+    
+    // Position gun in camera view (bottom right)
+    this.gunModel.position.set(0.3, -0.2, -0.5);
+    this.gunModel.scale.set(0.5, 0.5, 0.5);
+    
+    this.scene.add(this.gunModel);
+  }
+
+  public updateGunPosition() {
+    if (this.gunModel) {
+      // Update gun position to follow camera
+      this.gunModel.position.copy(this.camera.position);
+      this.gunModel.rotation.copy(this.camera.rotation);
+      this.gunModel.translateX(0.3);
+      this.gunModel.translateY(-0.2);
+      this.gunModel.translateZ(-0.5);
+    }
   }
 
   public getBullets(): number {
@@ -61,36 +106,84 @@ export class WeaponSystem {
   }
 
   private createBulletTracer(): void {
-    // Create a visual bullet tracer
-    const geometry = new THREE.CylinderGeometry(0.05, 0.05, 2);
-    const material = new THREE.MeshBasicMaterial({ color: 0xffff00 });
-    const tracer = new THREE.Mesh(geometry, material);
+    // Create a visible bullet
+    const bulletGeometry = new THREE.SphereGeometry(0.05, 8, 6);
+    const bulletMaterial = new THREE.MeshBasicMaterial({ 
+      color: 0xffff00,
+      emissive: 0xffff00,
+      emissiveIntensity: 0.5
+    });
+    const bullet = new THREE.Mesh(bulletGeometry, bulletMaterial);
 
     // Position at camera/gun position
     const cameraPosition = this.camera.position.clone();
     const cameraDirection = new THREE.Vector3();
     this.camera.getWorldDirection(cameraDirection);
 
-    tracer.position.copy(cameraPosition);
-    tracer.lookAt(cameraPosition.clone().add(cameraDirection));
-    tracer.rotateX(Math.PI / 2);
+    bullet.position.copy(cameraPosition);
+    this.scene.add(bullet);
 
-    this.scene.add(tracer);
+    // Calculate bullet trajectory
+    const bulletSpeed = 100;
+    const bulletVelocity = cameraDirection.clone().multiplyScalar(bulletSpeed);
+    const bulletLife = 2; // seconds
+    let bulletTime = 0;
 
-    // Animate the tracer
-    const targetPosition = cameraPosition.clone().add(cameraDirection.multiplyScalar(100));
-    
-    const animate = () => {
-      tracer.position.lerp(targetPosition, 0.3);
+    // Animate bullet
+    const animate = (deltaTime: number) => {
+      bulletTime += deltaTime;
       
-      if (tracer.position.distanceTo(targetPosition) > 1) {
-        requestAnimationFrame(animate);
-      } else {
-        this.scene.remove(tracer);
+      // Move bullet
+      bullet.position.add(bulletVelocity.clone().multiplyScalar(deltaTime));
+      
+      // Check for collision with ground or objects
+      if (bullet.position.y <= 0 || bulletTime >= bulletLife) {
+        // Create blast effect at impact point
+        this.createBlastEffect(bullet.position.clone());
+        this.scene.remove(bullet);
+        return;
       }
+      
+      requestAnimationFrame(() => animate(0.016));
     };
     
-    animate();
+    animate(0.016);
+  }
+
+  public createBlastEffect(position: THREE.Vector3) {
+    // Create blast particle system
+    const blastGeometry = new THREE.SphereGeometry(0.5, 8, 6);
+    const blastMaterial = new THREE.MeshBasicMaterial({ 
+      color: 0xff6600,
+      transparent: true,
+      opacity: 0.8
+    });
+    const blast = new THREE.Mesh(blastGeometry, blastMaterial);
+    blast.position.copy(position);
+    blast.position.y = 0.1; // Slightly above ground
+    this.scene.add(blast);
+
+    // Animate blast expansion and fade
+    let blastTime = 0;
+    const blastDuration = 0.5;
+    
+    const animateBlast = (deltaTime: number) => {
+      blastTime += deltaTime;
+      const progress = blastTime / blastDuration;
+      
+      if (progress >= 1) {
+        this.scene.remove(blast);
+        return;
+      }
+      
+      // Expand and fade
+      blast.scale.setScalar(1 + progress * 2);
+      blastMaterial.opacity = 0.8 * (1 - progress);
+      
+      requestAnimationFrame(() => animateBlast(0.016));
+    };
+    
+    animateBlast(0.016);
   }
 
   public checkHit(targetPosition: THREE.Vector3, targetRadius: number = 2): boolean {

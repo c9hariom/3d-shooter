@@ -1,33 +1,39 @@
 import * as THREE from 'three';
 import { Player } from '../types/Game';
+import { SoundManager } from './SoundManager';
 
 export class PlayerController {
-  private scene: THREE.Scene;
-  private camera: THREE.PerspectiveCamera;
   private player: Player;
+  private camera: THREE.PerspectiveCamera;
+  private scene: THREE.Scene;
   private keys: { [key: string]: boolean } = {};
-  private mouseX = 0;
-  private mouseY = 0;
+  private mouseX: number = 0;
+  private mouseY: number = 0;
+  private moveSpeed: number = 50;
+  private lastFootstepTime: number = 0;
+  private footstepInterval: number = 0.5; // Time between footsteps in seconds
+  private soundManager: SoundManager;
   private velocity = new THREE.Vector3();
   private direction = new THREE.Vector3();
   private isLocked = false;
-  private moveSpeed = 50;
   
   // Camera limits - prevent world tilting
   private readonly MAX_LOOK_UP = Math.PI / 6; // 30 degrees up (prevent tilting)
   private readonly MAX_LOOK_DOWN = Math.PI / 6; // 30 degrees down (can see ground)
   private readonly MOUSE_SENSITIVITY = 0.001; // Reduced sensitivity
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, player: Player) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, player: Player, soundManager: SoundManager) {
     this.scene = scene;
     this.camera = camera;
     this.player = player;
+    this.soundManager = soundManager;
     
     // Set proper field of view for realistic perspective
     this.camera.fov = 60; // Realistic field of view
     this.camera.updateProjectionMatrix();
     
     this.setupControls();
+    this.setupCamera();
   }
 
   private setupControls() {
@@ -64,9 +70,27 @@ export class PlayerController {
     });
   }
 
+  private setupCamera() {
+    // Position camera at realistic eye level - not floating
+    this.camera.position.set(
+      this.player.position.x,
+      1.7, // Realistic eye level (average human height)
+      this.player.position.z
+    );
+
+    // Apply mouse rotation with strict limits to prevent world tilting
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.y = this.mouseX;
+    this.camera.rotation.x = this.mouseY;
+    
+    // Ensure camera never tilts the world by limiting roll
+    this.camera.rotation.z = 0; // Force roll to always be 0
+  }
+
   public update(deltaTime: number) {
     this.handleMovement(deltaTime);
     this.updateCamera();
+    // this.triggerFootstepSound(deltaTime); // Footstep sound disabled
   }
 
   private handleMovement(deltaTime: number) {
@@ -125,6 +149,16 @@ export class PlayerController {
     
     // Ensure camera never tilts the world by limiting roll
     this.camera.rotation.z = 0; // Force roll to always be 0
+  }
+
+  private triggerFootstepSound(deltaTime: number) {
+    if (this.keys['KeyW'] || this.keys['KeyS'] || this.keys['KeyA'] || this.keys['KeyD']) {
+      const currentTime = Date.now() / 1000; // Get current time in seconds
+      if (currentTime - this.lastFootstepTime > this.footstepInterval) {
+        this.soundManager.playFootstep();
+        this.lastFootstepTime = currentTime;
+      }
+    }
   }
 
   public getPlayer(): Player {
